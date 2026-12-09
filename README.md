@@ -1,68 +1,230 @@
 # HMC · Hostel Management System
 
-## Resident services portal
+A hostel management application with authenticated resident services, role-based access, transactional complaint workflows, and PostgreSQL-backed operations reporting.
 
-The authenticated portal supports student complaint submission, wing-scoped warden
-assignment/resolution, student confirmation/reopening and an atomic audit history.
-It includes PostgreSQL sessions, role enforcement, stale-edit conflict handling and
-browser acceptance tests. [Run the portal and review its architecture](docs/portal.md).
-`npm start` starts this portal; the original reporting demo below can be started explicitly
-with `node server.js`. The portal exposes those reports only to admins at `/reports/`.
+Students can report problems and track their resolution. Wardens manage complaints within their assigned wing, while administrators oversee hostel activity and access occupancy, complaint, and fee reports.
 
-A PostgreSQL database and a read-only operations dashboard for hostel rooms, complaints, and fees. The 19-table schema also tracks staff roles, guest stays, parcels, overnight leave, and attendance. The demo deliberately gives North and South a room 101 so that room assignments and occupancy reports can be checked against a realistic edge case.
+## Features
 
-## Run the demo
+### Resident services
 
-Use PostgreSQL 15 or later with the `psql` client and a local role that can create a database. Node.js 22 or later runs the web dashboard.
+- Student complaint submission with category and description.
+- Wing-scoped complaint management for wardens.
+- Staff assignment, reassignment, and resolution.
+- Student confirmation of repairs or reopening of unresolved problems.
+- Paginated complaint lists and individual activity histories.
+
+### Authentication and authorization
+
+- Password hashing using asynchronous scrypt.
+- PostgreSQL-backed sessions with expiry, rotation, and logout.
+- Random session tokens stored as hashes.
+- HttpOnly and SameSite cookies, with Secure enabled by default.
+- CSRF tokens and exact-Origin validation for authenticated mutations.
+- Database-backed login throttling.
+- Server-side ownership, wing, and role checks.
+
+### Data integrity and concurrency
+
+- Atomic complaint updates and audit-event insertion.
+- Revision checks that reject stale edits with HTTP 409.
+- Row locking for concurrent complaint updates.
+- A separate transactional room-allocation operation that checks active occupancy and room availability.
+- Composite room identifiers that distinguish identical room numbers across wings.
+
+### Operations reporting
+
+- Room capacity, resident occupancy, vacant beds, and allocation availability.
+- Complaint status and resolution dates.
+- Monthly fee collections by payer type.
+- A catalog of 29 SQL reports.
+- Validated reporting API pagination.
+- Process liveness and database readiness endpoints.
+
+## Technology
+
+| Layer | Implementation |
+| --- | --- |
+| Backend | Node.js and Express |
+| Resident portal | HTML, CSS, and browser JavaScript |
+| Reporting dashboard | Server-rendered React |
+| Database | PostgreSQL |
+| Local deployment | Docker Compose |
+| Testing | Node.js test runner, Python unittest, SQL checks, and Playwright |
+| Continuous integration | GitHub Actions |
+
+## Quick start
+
+Install Docker with Compose v2, then run these commands from the repository root:
 
 ```sh
-export PGHOST=127.0.0.1
-export PGDATABASE=hmc_demo
-createdb "$PGDATABASE"
-psql -X -v ON_ERROR_STOP=1 -f db/install.sql
-psql -X -v ON_ERROR_STOP=1 -f db/reports.sql
+export HMC_DEMO_PASSWORD='Choose-a-local-demo-password'
+docker compose up --build -d --wait
 ```
 
-Set `PGUSER` and `PGPORT` if your installation uses a different role or port. An existing database with no `hmc` schema also works. The installer creates the schema and loads fictional records in one transaction. Re-running it against an existing `hmc` schema stops before changing its contents.
+Use a demo password containing 12–128 characters.
 
-In the same shell, start the dashboard.
+Open **http://127.0.0.1:3000**.
+
+The stack starts PostgreSQL, initializes fictional hostel records, provisions demo accounts, and starts the application.
+
+### Demo accounts
+
+All newly created demo accounts use the password supplied through `HMC_DEMO_PASSWORD`.
+
+| Username | Role | Access |
+| --- | --- | --- |
+| `resident-a` | Student | Student 101’s complaints |
+| `resident-b` | Student | Student 102’s complaints |
+| `resident-c` | Student | Student 103’s complaints |
+| `north-warden` | Warden | North-wing complaints |
+| `south-warden` | Warden | South-wing complaints |
+| `admin` | Administrator | All complaints and operations reports |
+
+Existing passwords are preserved across restarts. Changing `HMC_DEMO_PASSWORD` does not reset existing accounts.
+
+### Stop the application
 
 ```sh
-cd app
-npm ci
-node server.js
+docker compose down
 ```
 
-Open [the dashboard](http://127.0.0.1:3000). Express serves the reporting API and React renders the dashboard on the server. Use `DATABASE_URL` to point the app at another PostgreSQL connection, or pass the usual PostgreSQL environment variables.
+This preserves the database volume.
 
-## Reporting API
+For a deliberate fresh demo reset:
+
+```sh
+docker compose down -v
+```
+
+**The `-v` option deletes the demo database volume and its records.**
+
+Existing installations require the upgrade steps in the [portal guide](docs/portal.md); initialization scripts run only against an empty volume.
+
+## Complaint workflow
+
+1. A student submits a complaint.
+2. A warden assigns a staff member, moving it to **In Progress**.
+3. The warden records the repair and marks it **Resolved**.
+4. The student confirms the repair and marks it **Closed**, or reopens it.
+
+Reopening returns the complaint to **Open** and clears its assignment and resolution fields.
+
+Each action records the actor, timestamp, previous status, resulting status, note, and revision. The complaint update and its audit event commit in the same transaction. If either fails, both roll back.
+
+Concurrent updates must supply the latest revision. A stale request is rejected instead of overwriting another user’s work.
+
+## Access model
+
+| Operation | Student | Warden | Administrator |
+| --- | --- | --- | --- |
+| Submit a complaint | Own active resident identity | — | — |
+| Read complaints and history | Own complaints | Assigned wing | All |
+| Assign or resolve | — | Assigned wing | All |
+| Close or reopen | Own eligible complaints | — | All |
+| View operations reports | — | — | Yes |
+
+A complaint retains the wing recorded when it was created, even if the student later changes rooms.
+
+The application runs with restricted database credentials. Runtime permissions prevent account-role changes, audit-event updates or deletion, and access to student health details.
+
+## API overview
+
+### Authentication and resident services
+
+| Endpoint | Purpose |
+| --- | --- |
+| `POST /api/auth/login` | Sign in and rotate the browser session |
+| `GET /api/auth/me` | Retrieve identity and CSRF token |
+| `POST /api/auth/logout` | Revoke the current session |
+| `GET /api/portal/complaints` | Retrieve a scoped complaint page |
+| `POST /api/portal/complaints` | Submit a complaint |
+| `GET /api/portal/complaints/:id` | Retrieve complaint details and history |
+| `POST /api/portal/complaints/:id/actions` | Apply an authorized workflow action |
+| `GET /api/portal/staff` | Retrieve staff choices for managers |
+
+### Administrator reports
+
+The reporting dashboard is available at `/reports/`.
 
 | Endpoint | Returns |
 | --- | --- |
-| `GET /api/occupancy` | One row per wing and room, with capacity, occupied student beds, vacant beds, and allocation status |
-| `GET /api/complaints` | Complaint ID, category, status, date reported, and resolution date |
-| `GET /api/payments` | Payment count and INR collected per month and payer type. Amounts are decimal strings. |
+| `GET /reports/api/occupancy` | Room occupancy and allocation availability |
+| `GET /reports/api/complaints` | Complaint reporting fields |
+| `GET /reports/api/payments` | Monthly fee aggregates |
 
-In the fixture, North 101 has two occupied beds out of two. South 101 has one out of three. Only active student assignments count toward resident occupancy. Visitor stays have separate records. A room can have unoccupied beds and still be closed for allocation.
+Reporting endpoints accept `limit` and `offset`. The default page size is 50, with a maximum of 200.
 
-## Database and reports
+### Health checks
 
-- [Schema](db/schema.sql) and [fictional demo data](db/seed.sql)
-- [All 29 SQL reports](db/reports.sql) and [printable query catalog](docs/report-catalog.pdf)
-- [Entity–relationship diagram](docs/er-diagram.pdf) and [relational diagram](docs/relational-diagram.pdf)
-- [Normalization proofs](docs/normalization-proofs.pdf) and [notes on the executable schema](docs/source-notes.md)
+- `GET /health/live` checks whether the application is running.
+- `GET /health/ready` checks database access and the required portal migration.
 
-## Verification
+## Code organization
 
-From the repository root, with the demo database loaded and Python 3.9 or later available:
+| Location | Responsibility |
+| --- | --- |
+| `app/portal-server.js` | Portal HTTP routes, middleware, and application startup |
+| `app/portal/auth.js` | Authentication, session handling, and CSRF checks |
+| `app/portal/passwords.js` | Password hashing and token hashing |
+| `app/portal/complaints.js` | Scoped queries, transitions, and transactions |
+| `app/portal-public/` | Resident portal interface |
+| `app/server.js` | Reporting application |
+| `app/dashboard.js` | React reporting dashboard |
+| `db/` | Schema, fictional records, reports, and migrations |
+| `deployment/` | Demo initialization and permission checks |
+| `app/test/` | Reporting and password tests |
+| `app/integration/` | PostgreSQL-backed portal tests |
+| `tests/` | SQL, report, allocation, and browser checks |
+| `.github/workflows/` | Automated validation |
 
-```sh
-psql -X -v ON_ERROR_STOP=1 -f tests/integrity.sql
-python3 tests/reports.py
-(cd app && npm test)
-```
+`npm start` launches the authenticated portal. The legacy reporting-only development entry point remains available through `node server.js`.
 
-The SQL checks run inside a transaction and roll back their test changes. The report tests exercise the actual catalog queries. HTTP integration tests start an ephemeral server connected to the fixture. GitHub Actions repeats the installation and checks against PostgreSQL 16 on each pull request and on `main`.
+## Testing
 
-Maintained by Shivam Thanki.
+GitHub Actions validates:
 
+- Schema installation, integrity, and report results.
+- Migration reapplication.
+- Concurrent allocation requests competing for the final bed.
+- Complaint ownership and wing isolation.
+- Authentication, session expiry, logout, and disabled accounts.
+- CSRF, Origin checks, and login throttling.
+- Stale-edit conflicts and rollback after audit-write failure.
+- Runtime database permissions.
+- Container startup and HTTP endpoints.
+- The student → warden → student workflow in Chromium.
+- Mobile overflow and browser errors.
+
+Browser runs upload desktop and mobile screenshots as the `portal-browser-evidence` artifact.
+
+For local commands and database prerequisites, see the [portal guide](docs/portal.md), [allocation guide](docs/room-allocation.md), and [reporting API guide](docs/reporting-api.md).
+
+## Database design and documentation
+
+The database models hostel residents, wings, rooms, staff, guests, payments, complaints, parcels, leave, and attendance, alongside portal accounts, sessions, and complaint events.
+
+- [Database schema](db/schema.sql)
+- [Fictional demo records](db/seed.sql)
+- [29 SQL reports](db/reports.sql)
+- [Printable report catalog](docs/report-catalog.pdf)
+- [Entity–relationship diagram](docs/er-diagram.pdf)
+- [Relational diagram](docs/relational-diagram.pdf)
+- [Normalization proofs](docs/normalization-proofs.pdf)
+- [Executable schema notes](docs/source-notes.md)
+- [Portal architecture and setup](docs/portal.md)
+- [Transactional room allocation](docs/room-allocation.md)
+
+## Scope
+
+The repository provides a working local application with automated integration and browser tests. Some database capabilities, including room allocation, are exposed as SQL operations rather than portal screens.
+
+The Compose configuration uses fictional demo credentials and publishes the application only on loopback. Public deployment requires HTTPS, managed credentials, account provisioning and recovery, backups, monitoring, and additional abuse controls.
+
+Audit events are append-only for the runtime role; the database owner remains trusted.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
+
+Maintained by **Shivam Thanki**.
