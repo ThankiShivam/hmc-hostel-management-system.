@@ -70,7 +70,7 @@ function complaints(db) {
       else if (action === 'reopen' && (user.role === 'student' || user.role === 'admin') && ['Resolved','Closed'].includes(row.status)) {
         status = 'Open'; assigned = null;
       } else throw new HttpError(409,'Action is not permitted for this role and current status.');
-      const { rows } = await client.query(`UPDATE hmc.complaint SET status=$1,assigned_to=$2,
+      const { rows } = await client.query(`UPDATE hmc.complaint SET status=$1::text,assigned_to=$2,
         resolved_on=CASE WHEN $1 IN ('Resolved','Closed') THEN coalesce(resolved_on,CURRENT_DATE) ELSE NULL END,
         solved_by=CASE WHEN $1 IN ('Resolved','Closed') THEN $2 ELSE NULL END,
         version=version+1 WHERE comp_id=$3 RETURNING comp_id,status,version`, [status,assigned,row.comp_id]);
