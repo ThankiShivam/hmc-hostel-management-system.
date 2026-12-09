@@ -1,0 +1,33 @@
+name: Container smoke tests
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start the documented demo
+        run: docker compose up --build -d --wait
+      - name: Check reporting-role permissions
+        run: docker compose exec -T db psql -X -v ON_ERROR_STOP=1 -U hmc_owner -d hostel < deployment/check-permissions.sql
+      - name: Check dashboard and reporting endpoints
+        run: |
+          curl --retry 15 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:3000/ -o /tmp/dashboard.html
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          from urllib.request import urlopen
+          assert 'Room occupancy' in Path('/tmp/dashboard.html').read_text()
+          for endpoint in ('occupancy', 'complaints', 'payments'):
+              with urlopen('http://127.0.0.1:3000/api/' + endpoint) as response:
+                  rows = json.load(response)
+                  assert isinstance(rows, list) and rows, endpoint
+          PY
+      - name: Show container logs
+        if: failure()
+        run: docker compose logs
+      - name: Clean up the CI fixture
+        if: always()
+        run: docker compose down -v
