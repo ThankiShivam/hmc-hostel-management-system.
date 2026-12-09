@@ -1,0 +1,27 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: hostel
+      POSTGRES_USER: hmc_owner
+      POSTGRES_PASSWORD: local-demo-owner
+    volumes:
+      - hmc-data:/var/lib/postgresql/data
+      - ./db:/hmc-db:ro
+      - ./deployment/init-demo.sh:/docker-entrypoint-initdb.d/10-hmc.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hmc_owner -d hostel"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  app:
+    build: ./app
+    environment:
+      DATABASE_URL: postgres://hmc_reporter:local-demo-report@db:5432/hostel
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+volumes:
+  hmc-data:
