@@ -59,6 +59,9 @@ function complaints(db) {
       const row = await find(client,user,complaintId,true);
       if (row.version !== version) throw new HttpError(409,'Complaint changed. Refresh before trying again.');
       const manager = ['warden','admin'].includes(user.role);
+      if ((['assign','resolve'].includes(action) && !manager) ||
+          (['close','reopen'].includes(action) && user.role==='warden'))
+        throw new HttpError(403,'Your role cannot perform this action.');
       let status, assigned = row.assigned_to;
       if (action === 'assign' && manager && ['Open','In Progress'].includes(row.status)) {
         assigned = id(body.assignedTo);
@@ -72,7 +75,7 @@ function complaints(db) {
       } else throw new HttpError(409,'Action is not permitted for this role and current status.');
       const { rows } = await client.query(`UPDATE hmc.complaint SET status=$1::text,assigned_to=$2::integer,
         resolved_on=CASE WHEN $1 IN ('Resolved','Closed') THEN coalesce(resolved_on,CURRENT_DATE) ELSE NULL END,
-        solved_by=CASE WHEN $1 IN ('Resolved','Closed') THEN $2::integer ELSE NULL END,
+        solved_by=CASE WHEN $1='Resolved' THEN $2::integer WHEN $1='Closed' THEN solved_by ELSE NULL END,
         version=version+1 WHERE comp_id=$3 RETURNING comp_id,status,version`, [status,assigned,row.comp_id]);
       await event(client,rows[0],user,action,row.status,note);
       return rows[0];

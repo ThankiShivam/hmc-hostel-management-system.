@@ -43,7 +43,7 @@ test('real database: sessions, scope, lifecycle, conflicts, audit and rollback',
     const wrongList=await request('/api/portal/complaints',southWarden);
     assert.ok(wrongList.data.items.every(row=>row.comp_id!==id));
     assert.equal((await request('/api/portal/complaints?limit=0',a)).response.status,400);
-    assert.equal((await request(path+'/actions',a,'POST',{action:'assign',version:1,note:'Unauthorized',assignedTo:4})).response.status,409);
+    assert.equal((await request(path+'/actions',a,'POST',{action:'assign',version:1,note:'Unauthorized',assignedTo:4})).response.status,403);
     const assign=await request(path+'/actions',northWarden,'POST',{action:'assign',version:1,note:'Plumber assigned',assignedTo:4});
     assert.equal(assign.response.status,200);assert.equal(assign.data.status,'In Progress');
     assert.equal((await request(path+'/actions',northWarden,'POST',{action:'resolve',version:1,note:'Stale'})).response.status,409);
@@ -56,6 +56,14 @@ test('real database: sessions, scope, lifecycle, conflicts, audit and rollback',
     assert.deepEqual(detail.data.events.map(e=>e.action),['create','assign','resolve','close','reopen']);
     assert.equal(detail.data.complaint.resolved_on,null);
     assert.equal(detail.data.complaint.assigned_to,null);
+    // Imported resolved complaints have a solver but no new assigned_to field.
+    const legacy=await owner.query(`INSERT INTO hmc.complaint(type,status,description,reporting_date,
+      student_id,owner_wing,solved_by,resolved_on) VALUES('Other','Resolved','Imported record',
+      CURRENT_DATE,101,1,4,CURRENT_DATE) RETURNING comp_id`);
+    const legacyId=legacy.rows[0].comp_id;ids.push(legacyId);
+    assert.equal((await request(`/api/portal/complaints/${legacyId}/actions`,a,'POST',
+      {action:'close',version:1,note:'Confirm imported repair'})).response.status,200);
+    assert.equal((await owner.query('SELECT solved_by FROM hmc.complaint WHERE comp_id=$1',[legacyId])).rows[0].solved_by,4);
     // Simulate audit insertion failure. Status and revision must roll back with it.
     await owner.query("ALTER TABLE hmc.complaint_event ADD CONSTRAINT test_reject_note CHECK(note<>'FORCE_ROLLBACK')");
     try {
