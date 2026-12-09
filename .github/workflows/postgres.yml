@@ -49,3 +49,13 @@ jobs:
       - name: Exercise the dashboard and reporting endpoints against PostgreSQL
         working-directory: app
         run: npm test
+      - name: Upgrade an existing database and test the authenticated workflow
+        env:
+          TEST_APP_DATABASE_URL: postgres://hmc_app:local-demo-app@localhost:5432/hostel
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -f db/migrations/002-portal.sql
+          psql -X -v ON_ERROR_STOP=1 -f db/migrations/002-portal.sql
+          psql -X -v ON_ERROR_STOP=1 -f db/portal-grants.sql
+          cd app
+          npm run test:portal
+

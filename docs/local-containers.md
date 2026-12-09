@@ -1,5 +1,11 @@
 # Local container demo
 
+The resident services upgrade changes the app entry point to an authenticated portal
+and adds a one-shot account setup service. Use [the portal guide](portal.md) for current
+startup commands, demo identities, existing-volume upgrades and runtime permissions.
+The reporting role below remains separately verified; the portal uses hmc_app to perform
+its scoped complaint/session writes. The original reporting dashboard is admin-only.
+
 Requires Docker with Compose v2. From the repository root:
 
 ```sh

@@ -35,7 +35,7 @@ function Dashboard({ rooms, complaints, payments }) {
   return h("html", { lang: "en" },
     h("head", null, h("meta", { charSet: "utf-8" }),
       h("meta", { name: "viewport", content: "width=device-width, initial-scale=1" }),
-      h("title", null, "Hostel management"), h("link", { rel: "stylesheet", href: "/assets/dashboard.css" })),
+      h("title", null, "Hostel management"), h("link", { rel: "stylesheet", href: "assets/dashboard.css" })),
     h("body", null, h("main", null,
       h("header", null, h("h1", null, "Hostel management"),
         h("nav", { "aria-label": "Reports" },
@@ -48,3 +48,4 @@ function Dashboard({ rooms, complaints, payments }) {
 }
 
 module.exports = Dashboard;
+

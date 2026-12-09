@@ -21,3 +21,21 @@ DO $$ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 END $$;
 ROLLBACK;
+BEGIN;
+SET LOCAL ROLE hmc_app;
+SELECT student_id,status,resident_wing FROM hmc.student LIMIT 1;
+DO $$ BEGIN
+  BEGIN UPDATE hmc.complaint_event SET note='tampered';
+    RAISE EXCEPTION 'App role can rewrite audit';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN DELETE FROM hmc.complaint_event;
+    RAISE EXCEPTION 'App role can erase audit';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN UPDATE hmc.account SET role='admin';
+    RAISE EXCEPTION 'App role can escalate accounts';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN PERFORM health_details FROM hmc.student;
+    RAISE EXCEPTION 'App role can read health details';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+END $$;
+ROLLBACK;

@@ -2,13 +2,15 @@
   "name": "hmc-dashboard",
   "version": "1.0.0",
   "private": true,
-  "description": "Read-only hostel operations dashboard backed by PostgreSQL",
+  "description": "Authenticated hostel services and operations reporting backed by PostgreSQL",
   "engines": {
     "node": ">=20"
   },
   "scripts": {
-    "start": "node server.js",
-    "test": "node --test"
+    "start": "node portal-server.js",
+    "test": "node --test",
+    "test:portal": "node --test integration/portal.js",
+    "seed:portal": "node scripts/seed-portal.js"
   },
   "dependencies": {
     "express": "^5.1.0",
@@ -17,3 +19,4 @@
     "react-dom": "^19.2.0"
   }
 }
+
