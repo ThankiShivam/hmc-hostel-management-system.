@@ -74,6 +74,7 @@ function createApp(db, { logger = console } = {}) {
 }
 
 function parsePage(query) {
+  if (Object.keys(query).some(key => key !== "limit" && key !== "offset")) return null;
   const read = (value, fallback, min, max) => {
     if (value === undefined) return fallback;
     if (typeof value !== "string" || !/^\d+$/.test(value)) return null;
