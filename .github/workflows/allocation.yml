@@ -1,0 +1,28 @@
+name: Allocation regression tests
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  allocation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: hmc
+          POSTGRES_PASSWORD: demo-ci-only
+          POSTGRES_DB: hostel
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U hmc -d hostel" --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      PGHOST: localhost
+      PGUSER: hmc
+      PGDATABASE: hostel
+      PGPASSWORD: demo-ci-only
+    steps:
+      - uses: actions/checkout@v4
+      - run: psql -X -v ON_ERROR_STOP=1 -f db/install.sql
+      - run: psql -X -v ON_ERROR_STOP=1 -f db/migrations/001-room-allocation.sql
+      - run: psql -X -v ON_ERROR_STOP=1 -f db/migrations/001-room-allocation.sql
+      - run: python3 tests/allocation.py
