@@ -9,6 +9,7 @@ its scoped complaint/session writes. The original reporting dashboard is admin-o
 Requires Docker with Compose v2. From the repository root:
 
 ```sh
+export HMC_DEMO_PASSWORD='Choose-a-local-demo-password'
 docker compose up --build -d --wait
 ```
 

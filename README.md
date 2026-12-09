@@ -30,7 +30,7 @@ In the same shell, start the dashboard.
 ```sh
 cd app
 npm ci
-npm start
+node server.js
 ```
 
 Open [the dashboard](http://127.0.0.1:3000). Express serves the reporting API and React renders the dashboard on the server. Use `DATABASE_URL` to point the app at another PostgreSQL connection, or pass the usual PostgreSQL environment variables.
