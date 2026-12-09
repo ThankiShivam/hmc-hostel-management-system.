@@ -14,14 +14,27 @@ services:
       interval: 2s
       timeout: 3s
       retries: 30
+  setup:
+    build: ./app
+    command: ["node", "scripts/seed-portal.js"]
+    environment:
+      DATABASE_URL: postgres://hmc_owner:local-demo-owner@db:5432/hostel
+      HMC_DEMO_PASSWORD: ${HMC_DEMO_PASSWORD:?Set HMC_DEMO_PASSWORD to a local demo password of at least 12 characters}
+    depends_on:
+      db:
+        condition: service_healthy
   app:
     build: ./app
     environment:
-      DATABASE_URL: postgres://hmc_reporter:local-demo-report@db:5432/hostel
+      DATABASE_URL: postgres://hmc_app:local-demo-app@db:5432/hostel
+      APP_ORIGIN: http://127.0.0.1:3000
+      COOKIE_SECURE: "false"
     ports:
       - "127.0.0.1:3000:3000"
     depends_on:
       db:
         condition: service_healthy
+      setup:
+        condition: service_completed_successfully
 volumes:
   hmc-data:

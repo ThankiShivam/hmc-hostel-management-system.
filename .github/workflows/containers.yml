@@ -4,27 +4,45 @@ permissions:
   contents: read
 jobs:
   demo:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
+    env:
+      HMC_DEMO_PASSWORD: CI-demo-password-only!
     steps:
       - uses: actions/checkout@v4
       - name: Start the documented demo
         run: docker compose up --build -d --wait
       - name: Check reporting-role permissions
         run: docker compose exec -T db psql -X -v ON_ERROR_STOP=1 -U hmc_owner -d hostel < deployment/check-permissions.sql
-      - name: Check dashboard and reporting endpoints
+      - name: Check portal readiness and anonymous access boundaries
         run: |
           curl --retry 15 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:3000/ -o /tmp/dashboard.html
           python3 - <<'PY'
           import json
           from pathlib import Path
           from urllib.request import urlopen
-          assert 'Room occupancy' in Path('/tmp/dashboard.html').read_text()
-          for endpoint in ('occupancy', 'complaints', 'payments'):
-              with urlopen('http://127.0.0.1:3000/api/' + endpoint) as response:
-                  rows = json.load(response)
-                  assert isinstance(rows, list) and rows, endpoint
+          from urllib.error import HTTPError
+          assert 'Resident services' in Path('/tmp/dashboard.html').read_text()
+          with urlopen('http://127.0.0.1:3000/health/ready') as response:
+              assert json.load(response)['status']=='ready'
+          for endpoint in ('/api/portal/complaints','/reports/api/complaints'):
+              try: urlopen('http://127.0.0.1:3000'+endpoint)
+              except HTTPError as error: assert error.code==401
+              else: raise AssertionError('Anonymous data exposure')
           PY
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install playwright==1.58.0
+      - run: python -m playwright install --with-deps chromium
+      - name: Exercise student and warden browser workflow
+        run: python tests/portal_browser.py
+      - name: Upload desktop and mobile evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: portal-browser-evidence
+          path: /tmp/hmc-browser
       - name: Show container logs
         if: failure()
         run: docker compose logs

@@ -1,5 +1,14 @@
 # HMC · Hostel Management System
 
+## Resident services portal
+
+The authenticated portal supports student complaint submission, wing-scoped warden
+assignment/resolution, student confirmation/reopening and an atomic audit history.
+It includes PostgreSQL sessions, role enforcement, stale-edit conflict handling and
+browser acceptance tests. [Run the portal and review its architecture](docs/portal.md).
+`npm start` starts this portal; the original reporting demo below can be started explicitly
+with `node server.js`. The portal exposes those reports only to admins at `/reports/`.
+
 A PostgreSQL database and a read-only operations dashboard for hostel rooms, complaints, and fees. The 19-table schema also tracks staff roles, guest stays, parcels, overnight leave, and attendance. The demo deliberately gives North and South a room 101 so that room assignments and occupancy reports can be checked against a realistic edge case.
 
 ## Run the demo
@@ -21,7 +30,7 @@ In the same shell, start the dashboard.
 ```sh
 cd app
 npm ci
-npm start
+node server.js
 ```
 
 Open [the dashboard](http://127.0.0.1:3000). Express serves the reporting API and React renders the dashboard on the server. Use `DATABASE_URL` to point the app at another PostgreSQL connection, or pass the usual PostgreSQL environment variables.
@@ -56,3 +65,4 @@ python3 tests/reports.py
 The SQL checks run inside a transaction and roll back their test changes. The report tests exercise the actual catalog queries. HTTP integration tests start an ephemeral server connected to the fixture. GitHub Actions repeats the installation and checks against PostgreSQL 16 on each pull request and on `main`.
 
 Maintained by Shivam Thanki.
+
